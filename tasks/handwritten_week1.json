@@ -1,0 +1,52 @@
+[
+  {
+    "id": "w1-01",
+    "servers": ["calculator"],
+    "prompt": "Compute sqrt(144) + 3.5 * 8 and convert 10 miles to kilometers."
+  },
+  {
+    "id": "w1-02",
+    "servers": ["calculator"],
+    "prompt": "Convert 98.6 degrees Fahrenheit to Celsius and round the result to 2 decimal places."
+  },
+  {
+    "id": "w1-03",
+    "servers": ["files", "text_utils"],
+    "prompt": "Read notes.txt from the sandbox and count how many words and unique words it contains."
+  },
+  {
+    "id": "w1-04",
+    "servers": ["files", "text_utils"],
+    "prompt": "Read notes.txt and extract all email addresses using a regex search."
+  },
+  {
+    "id": "w1-05",
+    "servers": ["text_utils"],
+    "prompt": "Convert the string 'Hello World Example' to snake_case, camelCase, and kebab-case."
+  },
+  {
+    "id": "w1-06",
+    "servers": ["csv_tools"],
+    "prompt": "Summarize sales.csv and compute the mean and max of the revenue column."
+  },
+  {
+    "id": "w1-07",
+    "servers": ["csv_tools"],
+    "prompt": "In sales.csv, group revenue by region using sum, and find which region has the highest total revenue."
+  },
+  {
+    "id": "w1-08",
+    "servers": ["csv_tools", "calculator"],
+    "prompt": "Filter sales.csv where product equals 'Gadget' and convert the total revenue of those rows from USD assuming 1 USD = 0.92 EUR."
+  },
+  {
+    "id": "w1-09",
+    "servers": ["sqlite_tools"],
+    "prompt": "List tables in inventory.db, describe the items table, and query all items with stock under 40."
+  },
+  {
+    "id": "w1-10",
+    "servers": ["sqlite_tools", "files"],
+    "prompt": "Query inventory.db for the total inventory value (SUM(stock * unit_price)) by category and save a short summary to report.txt."
+  }
+]

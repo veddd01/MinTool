@@ -221,3 +221,16 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+# MinTool
+.env
+wandb/
+mlruns/
+outputs/
+checkpoints/
+*.safetensors
+*.gguf
+data/generated/
+.venv/
+sandbox_workspace/

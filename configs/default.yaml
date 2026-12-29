@@ -1,0 +1,36 @@
+model:
+  name: ""
+  base_url: "http://localhost:8000/v1"
+  api_key_env: "OPENAI_API_KEY"
+  temperature: 0.0
+  max_tokens: 1024
+  timeout_seconds: 60
+
+agent:
+  max_turns: 10
+  trajectory_dir: "outputs/trajectories"
+
+sandbox:
+  backend: "auto" # auto | docker | subprocess
+  timeout_seconds: 30
+  memory_limit: "512m"
+  cpu_limit: 1.0
+  workspace_dir: "sandbox_workspace"
+  docker_image: "mintool-sandbox:latest"
+
+mcp:
+  servers:
+    calculator:
+      script: "servers/calculator.py"
+    files:
+      script: "servers/files.py"
+    text_utils:
+      script: "servers/text_utils.py"
+    csv_tools:
+      script: "servers/csv_tools.py"
+    sqlite_tools:
+      script: "servers/sqlite_tools.py"
+
+logging:
+  backend: "local" # local | wandb
+  project: "mintool"

@@ -1,0 +1,26 @@
+[project]
+name = "mintool"
+version = "0.1.0"
+description = "A team of LLM agents that discovers tools at runtime over MCP, builds new MCP servers when none fit, and improves through RL fine-tuning."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp",
+    "openai",
+    "fastapi",
+    "uvicorn",
+    "pydantic",
+    "pyyaml",
+    "python-dotenv",
+    "wandb",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
