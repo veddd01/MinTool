@@ -28,6 +28,7 @@ DEFAULT_BLOCKED_IMPORTS: frozenset[str] = frozenset(
         "signal",
         "importlib",
         "resource",
+        "sys",
         "webbrowser",
         "winreg",
     }
@@ -40,6 +41,9 @@ DEFAULT_BLOCKED_CALLS: frozenset[str] = frozenset(
         "compile",
         "__import__",
         "breakpoint",
+        "getattr",
+        "setattr",
+        "delattr",
         "input",
         "globals",
         "locals",
@@ -85,6 +89,39 @@ DEFAULT_BLOCKED_QUALIFIED_CALLS: frozenset[str] = frozenset(
     }
 )
 
+DEFAULT_BLOCKED_METHOD_CALLS: frozenset[str] = frozenset(
+    {
+        "unlink",
+        "rmdir",
+    }
+)
+
+DEFAULT_FILE_IO_QUALIFIED_CALLS: frozenset[str] = frozenset(
+    {
+        "codecs.open",
+        "io.open",
+        "io.FileIO",
+        "pathlib.Path.open",
+        "pathlib.Path.read_text",
+        "pathlib.Path.read_bytes",
+        "pathlib.Path.write_text",
+        "pathlib.Path.write_bytes",
+    }
+)
+
+DEFAULT_FILE_IO_METHODS: frozenset[str] = frozenset(
+    {
+        "open",
+        "read_text",
+        "read_bytes",
+        "write_text",
+        "write_bytes",
+        "iterdir",
+        "glob",
+        "rglob",
+    }
+)
+
 
 @dataclass(frozen=True)
 class Violation:
@@ -121,9 +158,13 @@ def check_code_ast(
     blocked_calls: frozenset[str] = DEFAULT_BLOCKED_CALLS,
     blocked_dunder_attrs: frozenset[str] = DEFAULT_BLOCKED_DUNDER_ATTRS,
     blocked_qualified_calls: frozenset[str] = DEFAULT_BLOCKED_QUALIFIED_CALLS,
-    block_open: bool = False,
+    blocked_method_calls: frozenset[str] = DEFAULT_BLOCKED_METHOD_CALLS,
+    block_open: bool = True,
 ) -> CheckResult:
-    """Parse Python source with ``ast`` and report disallowed imports, calls, and attrs."""
+    """Parse Python source with ``ast`` and report disallowed imports, calls, and attrs.
+
+    Defense-in-depth lint filter only; Docker/OS isolation is the real security boundary.
+    """
     try:
         tree = ast.parse(code)
     except SyntaxError as exc:
@@ -142,8 +183,18 @@ def check_code_ast(
     violations: list[Violation] = []
     aliases: dict[str, str] = {}
     calls_to_block = blocked_calls | ({"open"} if block_open else set())
+    qualified_to_block = blocked_qualified_calls | (
+        DEFAULT_FILE_IO_QUALIFIED_CALLS if block_open else set()
+    )
+    methods_to_block = blocked_method_calls | (
+        DEFAULT_FILE_IO_METHODS if block_open else set()
+    )
 
-    for node in ast.walk(tree):
+    nodes = list(ast.walk(tree))
+
+    # Pass 1: collect all import aliases before checking calls/references (ast.walk is BFS).
+    call_func_ids: set[int] = set()
+    for node in nodes:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 root = alias.name.split(".")[0]
@@ -176,7 +227,12 @@ def check_code_ast(
                 local_name = alias.asname or alias.name
                 aliases[local_name] = full
 
-        elif isinstance(node, ast.Attribute):
+        elif isinstance(node, ast.Call):
+            call_func_ids.add(id(node.func))
+
+    # Pass 2: check attributes, calls, and bare references (e.g. `f = open`, `fn = io.open`).
+    for node in nodes:
+        if isinstance(node, ast.Attribute):
             if node.attr in blocked_dunder_attrs:
                 violations.append(
                     Violation(
@@ -184,6 +240,42 @@ def check_code_ast(
                         col=node.col_offset,
                         kind="blocked_attribute",
                         message=f"Access to attribute '{node.attr}' is not allowed.",
+                    )
+                )
+            if isinstance(node.ctx, ast.Load) and id(node) not in call_func_ids:
+                dotted = _dotted_name(node)
+                if dotted:
+                    head, *rest = dotted.split(".")
+                    resolved = ".".join([aliases.get(head, head), *rest]) if rest else aliases.get(head, head)
+                    if dotted in qualified_to_block or resolved in qualified_to_block:
+                        violations.append(
+                            Violation(
+                                line=node.lineno,
+                                col=node.col_offset,
+                                kind="blocked_call",
+                                message=f"Reference to '{resolved}' is not allowed.",
+                            )
+                        )
+
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and id(node) not in call_func_ids:
+            name = node.id
+            if name in calls_to_block:
+                violations.append(
+                    Violation(
+                        line=node.lineno,
+                        col=node.col_offset,
+                        kind="blocked_call",
+                        message=f"Reference to '{name}' is not allowed.",
+                    )
+                )
+            resolved = aliases.get(name)
+            if resolved and resolved in qualified_to_block:
+                violations.append(
+                    Violation(
+                        line=node.lineno,
+                        col=node.col_offset,
+                        kind="blocked_call",
+                        message=f"Reference to '{resolved}' is not allowed.",
                     )
                 )
 
@@ -200,7 +292,7 @@ def check_code_ast(
                         )
                     )
                 resolved = aliases.get(name)
-                if resolved and resolved in blocked_qualified_calls:
+                if resolved and resolved in qualified_to_block:
                     violations.append(
                         Violation(
                             line=node.lineno,
@@ -215,7 +307,7 @@ def check_code_ast(
                     head, *rest = dotted.split(".")
                     resolved_head = aliases.get(head, head)
                     resolved = ".".join([resolved_head, *rest]) if rest else resolved_head
-                    if dotted in blocked_qualified_calls or resolved in blocked_qualified_calls:
+                    if dotted in qualified_to_block or resolved in qualified_to_block:
                         violations.append(
                             Violation(
                                 line=node.lineno,
@@ -224,6 +316,16 @@ def check_code_ast(
                                 message=f"Call to '{resolved}()' is not allowed.",
                             )
                         )
+                        continue
+                if isinstance(node.func, ast.Attribute) and node.func.attr in methods_to_block:
+                    violations.append(
+                        Violation(
+                            line=node.lineno,
+                            col=node.col_offset,
+                            kind="blocked_call",
+                            message=f"Call to '.{node.func.attr}()' is not allowed.",
+                        )
+                    )
 
     violations.sort(key=lambda v: (v.line, v.col, v.kind))
     return CheckResult(ok=not violations, violations=violations)

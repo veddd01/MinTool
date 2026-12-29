@@ -1,4 +1,4 @@
-"""Sandboxed Python code execution via Docker (preferred) or restricted subprocess fallback."""
+"""Sandboxed Python code execution via Docker, or an explicit trusted-code subprocess."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, Protocol
@@ -27,6 +28,10 @@ class ExecutionResult:
     backend: BackendName | "ast_rejected"
     duration_ms: float
     ast_violations: list[Violation] = field(default_factory=list)
+
+
+class SandboxUnavailableError(RuntimeError):
+    """Raised when isolated execution is required but Docker is not available."""
 
 
 class SandboxRunner(Protocol):
@@ -53,7 +58,7 @@ def docker_available() -> bool:
 
 
 def _sanitize_env(workdir: Path) -> dict[str, str]:
-    """Build a minimal environment for subprocess fallback execution."""
+    """Build a minimal environment for trusted subprocess execution."""
     env: dict[str, str] = {
         "PYTHONUNBUFFERED": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
@@ -69,7 +74,7 @@ def _sanitize_env(workdir: Path) -> dict[str, str]:
     return env
 
 
-def _reject_if_unsafe(code: str, *, block_open: bool = False) -> tuple[CheckResult, ExecutionResult | None]:
+def _reject_if_unsafe(code: str, *, block_open: bool = True) -> tuple[CheckResult, ExecutionResult | None]:
     check = check_code_ast(code, block_open=block_open)
     if check.ok:
         return check, None
@@ -97,7 +102,7 @@ class DockerRunner:
         timeout_seconds: int = 30,
         memory_limit: str = "512m",
         cpu_limit: float = 1.0,
-        block_open: bool = False,
+        block_open: bool = True,
     ) -> None:
         self.image = image
         self.timeout_seconds = timeout_seconds
@@ -116,23 +121,33 @@ class DockerRunner:
         with tempfile.TemporaryDirectory(prefix="mintool_docker_") as tmpdir:
             script = Path(tmpdir) / "script.py"
             script.write_text(code, encoding="utf-8")
+            script.chmod(0o644)  # readable by the unprivileged container user
+            container = f"mintool-{uuid.uuid4().hex}"
 
             cmd = [
                 "docker",
                 "run",
                 "--rm",
+                f"--name={container}",
+                "--user=65534:65534",
+                "--cap-drop=ALL",
+                "--security-opt=no-new-privileges",
+                "--pids-limit=64",
+                "--ulimit=nofile=256:256",
+                f"--memory-swap={self.memory_limit}",
                 "--network=none",
                 f"--memory={self.memory_limit}",
                 f"--cpus={self.cpu_limit}",
                 "--read-only",
                 "--tmpfs",
-                "/tmp:size=64m",
+                "/tmp:size=64m,noexec,nosuid,nodev",
                 "-v",
                 f"{script}:/workspace/script.py:ro",
                 self.image,
                 "python",
                 "/workspace/script.py",
             ]
+            completed = False
             try:
                 proc = subprocess.run(
                     cmd,
@@ -141,6 +156,7 @@ class DockerRunner:
                     timeout=effective_timeout,
                     check=False,
                 )
+                completed = True
                 duration_ms = (time.perf_counter() - start) * 1000
                 return ExecutionResult(
                     ok=proc.returncode == 0,
@@ -162,13 +178,26 @@ class DockerRunner:
                     backend="docker",
                     duration_ms=duration_ms,
                 )
+            finally:
+                if not completed:
+                    # Killing the docker CLI does not stop the container.
+                    try:
+                        subprocess.run(
+                            ["docker", "rm", "-f", container],
+                            capture_output=True,
+                            timeout=10,
+                            check=False,
+                        )
+                    except (OSError, subprocess.SubprocessError):
+                        pass
 
 
 class SubprocessRunner:
-    """Development fallback when Docker is unavailable.
+    """Run TRUSTED code only, for local development. Not a sandbox.
 
     Enforces AST checks, isolated temp working directory, sanitized env, and timeout.
-    Does NOT provide container-level OS isolation.
+    Code runs as the current user and can read or modify anything that user can.
+    Never pass it untrusted or LLM-generated code.
     """
 
     backend: BackendName = "subprocess"
@@ -178,7 +207,7 @@ class SubprocessRunner:
         *,
         timeout_seconds: int = 30,
         python_executable: str | None = None,
-        block_open: bool = False,
+        block_open: bool = True,
     ) -> None:
         self.timeout_seconds = timeout_seconds
         self.python_executable = python_executable or sys.executable
@@ -237,9 +266,12 @@ def create_runner(
     memory_limit: str = "512m",
     cpu_limit: float = 1.0,
     docker_image: str = "mintool-sandbox:latest",
-    block_open: bool = False,
+    block_open: bool = True,
 ) -> DockerRunner | SubprocessRunner:
-    """Instantiate the requested sandbox runner, falling back to subprocess in auto mode."""
+    """Instantiate the requested runner. "auto" requires Docker and never falls back.
+
+    The subprocess backend must be requested by name.
+    """
     if backend == "docker":
         return DockerRunner(
             image=docker_image,
@@ -248,6 +280,10 @@ def create_runner(
             cpu_limit=cpu_limit,
             block_open=block_open,
         )
+    if backend == "subprocess":
+        return SubprocessRunner(timeout_seconds=timeout_seconds, block_open=block_open)
+    if backend not in ("auto", "docker", "subprocess"):
+        raise ValueError(f"Unknown sandbox backend: '{backend}'. Expected 'auto', 'docker', or 'subprocess'.")
     if backend == "auto" and docker_available():
         return DockerRunner(
             image=docker_image,
@@ -256,4 +292,7 @@ def create_runner(
             cpu_limit=cpu_limit,
             block_open=block_open,
         )
-    return SubprocessRunner(timeout_seconds=timeout_seconds, block_open=block_open)
+    raise SandboxUnavailableError(
+        "Docker is required for backend='auto'. Install/start Docker, or set "
+        "backend='subprocess' to run trusted code without isolation."
+    )

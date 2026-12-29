@@ -59,6 +59,18 @@ def test_files_blocks_path_traversal(sandbox_env: Path, bad_path: str) -> None:
         files.write_file(bad_path, "nope")
 
 
+def test_files_and_csv_enforce_size_limit(sandbox_env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from servers import _sandbox_path
+
+    monkeypatch.setattr(_sandbox_path, "MAX_FILE_BYTES", 20)
+    with pytest.raises(ValueError, match="limit"):
+        files.write_file("big.txt", "x" * 21)
+    with pytest.raises(ValueError, match="limit"):
+        files.read_file("notes.txt")
+    with pytest.raises(ValueError, match="limit"):
+        csv_tools.csv_summary("sales.csv")
+
+
 # --- text_utils ---
 
 def test_text_utils_tools() -> None:
@@ -74,6 +86,30 @@ def test_text_utils_tools() -> None:
     assert text_utils.convert_case("Hello World Example", "snake")["result"] == "hello_world_example"
     assert text_utils.convert_case("Hello World Example", "camel")["result"] == "helloWorldExample"
     assert text_utils.convert_case("helloWorldExample", "kebab")["result"] == "hello-world-example"
+
+
+def test_text_utils_regex_timeout_and_invalid_pattern() -> None:
+    with pytest.raises(ValueError, match="Invalid regular expression"):
+        text_utils.regex_search("abc", "[unclosed")
+    with pytest.raises(TimeoutError, match="timed out"):
+        text_utils.regex_search("a" * 30 + "!", r"(a+)+$")
+
+
+def test_text_utils_regex_truncates_oversized_output() -> None:
+    text = ("x" * 1000 + "\n") * 150
+    res = text_utils.regex_search(text, r"x+", max_matches=500)
+    assert res["truncated"] is True
+    assert res["count"] < 150
+
+    # Single oversized match with nested capturing groups is caught by span pre-check.
+    single = text_utils.regex_search("a" * 150_000, r"((a+))", max_matches=50)
+    assert single["truncated"] is True
+    assert single["count"] == 0
+
+    # JSON escaping expansion (raw 60k chars -> >120k escaped chars) is caught by serialized-size check.
+    escaped = text_utils.regex_search("\n" * 60_000, r"\n+", max_matches=50)
+    assert escaped["truncated"] is True
+    assert escaped["count"] == 0
 
 
 # --- csv_tools ---

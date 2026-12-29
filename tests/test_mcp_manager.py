@@ -71,3 +71,31 @@ async def test_mcp_manager_discovers_validates_and_routes(tmp_path: Path) -> Non
         wc_res = await manager.call_tool("word_count", {"text": "one two three"})
         assert wc_res.ok
         assert "3" in wc_res.content
+
+
+async def test_mcp_manager_strips_parent_secrets(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-secret-parent-key")
+    monkeypatch.setenv("WANDB_API_KEY", "wandb-secret-parent-key")
+
+    probe = tmp_path / "env_probe.py"
+    probe.write_text(
+        "import os\n"
+        "from mcp.server.mcpserver import MCPServer\n"
+        "mcp = MCPServer('probe')\n"
+        "@mcp.tool()\n"
+        "def leaked() -> dict[str, bool]:\n"
+        "    return {\n"
+        "        'openai': 'OPENAI_API_KEY' in os.environ,\n"
+        "        'wandb': 'WANDB_API_KEY' in os.environ,\n"
+        "    }\n"
+        "if __name__ == '__main__':\n"
+        "    mcp.run(transport='stdio')\n",
+        encoding="utf-8",
+    )
+
+    async with MCPManager(sandbox_dir=tmp_path / "sandbox") as manager:
+        await manager.start_server("probe", probe)
+        res = await manager.call_tool("leaked", {})
+        assert res.ok
+        assert '"openai": false' in res.content.lower()
+        assert '"wandb": false' in res.content.lower()

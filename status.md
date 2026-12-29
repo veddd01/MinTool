@@ -7,9 +7,9 @@ A team of LLM agents that discovers tools at runtime over MCP, builds new MCP se
 
 ## Environment Notes
 - `uv 0.12.13`, `Python 3.13.3`, `.venv/` created with `uv sync --group dev` (`mcp 2.3.0` — uses `MCPServer`, `input_schema`, `is_error`).
-- **No Docker installed** on this Windows host — `sandbox/runner.py` includes `DockerRunner` + `sandbox/Dockerfile` and a restricted local `SubprocessRunner` fallback (`backend: auto`).
+- **No Docker installed** on this Windows host — `sandbox/runner.py` includes `DockerRunner` + `sandbox/Dockerfile` and a restricted local `SubprocessRunner` for trusted code only (`backend: subprocess`); `backend: auto` now requires Docker.
 - **No local NVIDIA GPU** (AMD Radeon integrated graphics) — LLM inference targets any OpenAI-compatible endpoint via `VLLM_BASE_URL` / `MODEL_NAME` (e.g., remote vLLM on Colab/Kaggle/cloud, OpenRouter, etc.). Training (Weeks 3–4) should run on a cloud/Kaggle GPU.
-- Note: Running `uv run pytest` briefly hit a Rust allocator error on this host; `.\.venv\Scripts\python.exe -m pytest -v` ran cleanly (**39 passed**).
+- Note: Running `uv run pytest` briefly hit a Rust allocator error on this host; `.\.venv\Scripts\python.exe -m pytest -v` ran cleanly (**63 passed**).
 
 ## Week 1 — Foundations
 ### Day 1 — Setup

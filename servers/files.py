@@ -8,9 +8,9 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 
 try:
-    from servers._sandbox_path import get_sandbox_root, resolve_sandbox_path
+    from servers._sandbox_path import check_size, get_sandbox_root, resolve_sandbox_path
 except ImportError:
-    from _sandbox_path import get_sandbox_root, resolve_sandbox_path  # type: ignore[no-redef]
+    from _sandbox_path import check_size, get_sandbox_root, resolve_sandbox_path  # type: ignore[no-redef]
 
 mcp = MCPServer("files", instructions="Read, write, and list files confined to the sandbox directory.")
 
@@ -43,6 +43,7 @@ def read_file(path: str) -> dict[str, Any]:
     target: Path = resolve_sandbox_path(path, must_exist=True)
     if not target.is_file():
         raise IsADirectoryError(f"Path is not a file: '{path}'")
+    check_size(target.stat().st_size)
     content = target.read_text(encoding="utf-8")
     return {"path": path, "content": content, "size_bytes": len(content.encode("utf-8"))}
 
@@ -51,6 +52,7 @@ def read_file(path: str) -> dict[str, Any]:
 def write_file(path: str, content: str) -> dict[str, Any]:
     """Write UTF-8 text content to a file inside the sandbox directory, creating parent directories if needed."""
     target: Path = resolve_sandbox_path(path, must_exist=False)
+    check_size(len(content.encode("utf-8")))
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     return {"path": path, "bytes_written": len(content.encode("utf-8")), "ok": True}

@@ -8,6 +8,14 @@ from pathlib import Path
 _DEFAULT_ROOT = Path(__file__).resolve().parent.parent / "sandbox_workspace"
 
 
+MAX_FILE_BYTES = 10 * 1024 * 1024
+
+
+def check_size(size: int) -> None:
+    if size > MAX_FILE_BYTES:
+        raise ValueError(f"File is {size} bytes; the limit is {MAX_FILE_BYTES}.")
+
+
 def get_sandbox_root() -> Path:
     """Return the resolved sandbox workspace directory, creating it if needed."""
     env_dir = os.getenv("SANDBOX_DIR")

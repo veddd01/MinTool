@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 import time
 from contextlib import AsyncExitStack
@@ -12,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from mcp.client.stdio import get_default_environment, stdio_client
 
 from configs.loader import REPO_ROOT, MCPServerConfig
 from mcp_layer.schema import extract_input_schema, mcp_tool_to_openai, validate_arguments
@@ -104,7 +103,8 @@ class MCPManager:
         if not resolved_script.exists():
             raise FileNotFoundError(f"MCP server script not found: {resolved_script}")
 
-        server_env = dict(os.environ)
+        # Do not hand API keys and other parent secrets to server processes.
+        server_env = get_default_environment()
         if self.sandbox_dir is not None:
             self.sandbox_dir.mkdir(parents=True, exist_ok=True)
             server_env["SANDBOX_DIR"] = str(self.sandbox_dir)

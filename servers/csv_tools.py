@@ -10,15 +10,16 @@ from typing import Any, Literal
 from mcp.server.mcpserver import MCPServer
 
 try:
-    from servers._sandbox_path import resolve_sandbox_path
+    from servers._sandbox_path import check_size, resolve_sandbox_path
 except ImportError:
-    from _sandbox_path import resolve_sandbox_path  # type: ignore[no-redef]
+    from _sandbox_path import check_size, resolve_sandbox_path  # type: ignore[no-redef]
 
 mcp = MCPServer("csv_tools", instructions="Inspect, summarize, filter, and aggregate CSV files in the sandbox directory.")
 
 
 def _load_csv(path: str) -> tuple[list[str], list[dict[str, str]]]:
     target = resolve_sandbox_path(path, must_exist=True)
+    check_size(target.stat().st_size)
     with target.open("r", encoding="utf-8", newline="") as fh:
         reader = csv.DictReader(fh)
         if not reader.fieldnames:
