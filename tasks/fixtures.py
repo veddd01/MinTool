@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -63,6 +64,14 @@ def seed_workspace(workspace_dir: str | Path) -> Path:
             ],
         )
         conn.commit()
+
+    # Copies that builder tasks may select; only selected files are mounted into containers.
+    inputs = root / "inputs"
+    inputs.mkdir(exist_ok=True)
+    for source in (notes_path, sales_path, db_path):
+        target = inputs / source.name
+        shutil.copyfile(source, target)
+        target.chmod(0o644)  # readable by the unprivileged container user
 
     return root
 

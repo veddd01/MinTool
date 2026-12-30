@@ -1,0 +1,47 @@
+[
+  {
+    "id": "b2-01",
+    "split": "eval",
+    "requires_new_server": true,
+    "prompt": "Convert the number 2026 to Roman numerals.",
+    "expected_substrings": [
+      "MMXXVI"
+    ],
+    "case_sensitive": true
+  },
+  {
+    "id": "b2-02",
+    "split": "eval",
+    "requires_new_server": true,
+    "prompt": "Compute the SHA-256 hex digest of the exact UTF-8 string 'mintool' (no newline).",
+    "expected_substrings": [
+      "c613a092ab818f1bc882a0dd5bea33fb7ab7fe43792c7ed0cb7c2b2d44380ecb"
+    ]
+  },
+  {
+    "id": "b2-03",
+    "split": "eval",
+    "requires_new_server": true,
+    "prompt": "Using sales.csv, compute the Pearson correlation between the units and revenue columns.",
+    "input_files": [
+      "sales.csv"
+    ],
+    "expected_numbers": [
+      {
+        "value": 0.6737197,
+        "tolerance": 0.001
+      }
+    ]
+  },
+  {
+    "id": "b2-04",
+    "split": "eval",
+    "requires_new_server": false,
+    "prompt": "What is 17 * 23?",
+    "expected_numbers": [
+      {
+        "value": 391
+      }
+    ]
+  }
+]

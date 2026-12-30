@@ -32,6 +32,17 @@ class AgentConfig(BaseModel):
     trajectory_dir: str = "outputs/trajectories"
 
 
+class BuilderConfig(BaseModel):
+    generated_dir: str = "generated_servers"
+    max_repair_attempts: int = 3
+    require_docker: bool = True
+    validation_timeout_seconds: int = 15
+
+    def resolve_generated_dir(self, root: Path = REPO_ROOT) -> Path:
+        p = Path(self.generated_dir)
+        return p if p.is_absolute() else (root / p).resolve()
+
+
 class SandboxConfig(BaseModel):
     backend: Literal["auto", "docker", "subprocess"] = "auto"
     timeout_seconds: int = 30
@@ -63,6 +74,7 @@ class LoggingConfig(BaseModel):
 class AppConfig(BaseModel):
     model: ModelConfig = Field(default_factory=ModelConfig)
     agent: AgentConfig = Field(default_factory=AgentConfig)
+    builder: BuilderConfig = Field(default_factory=BuilderConfig)
     sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
     mcp: MCPConfig = Field(default_factory=MCPConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)

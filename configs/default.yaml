@@ -10,6 +10,12 @@ agent:
   max_turns: 10
   trajectory_dir: "outputs/trajectories"
 
+builder:
+  generated_dir: "generated_servers"
+  max_repair_attempts: 3
+  require_docker: true
+  validation_timeout_seconds: 15
+
 sandbox:
   backend: "auto" # auto | docker | subprocess
   timeout_seconds: 30

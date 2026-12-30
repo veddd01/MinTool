@@ -234,3 +234,8 @@ checkpoints/
 data/generated/
 .venv/
 sandbox_workspace/
+generated_servers/*.py
+
+# Local review artifacts
+MinTool_fixes.zip
+mintool-review.patch
